@@ -403,7 +403,8 @@
     .dl b { display: block; font-size: 17px; }
     .dl span { color: var(--soft); font-size: 14.5px; }
     .fine code { font: 13.5px ui-monospace, Menlo, Consolas, monospace; background: var(--raised); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; }
-    @media (max-width: 860px) { .dl { grid-template-columns: 1fr 1fr; } }
+    .dl.tdl { grid-template-columns: repeat(5, 1fr); }
+    @media (max-width: 860px) { .dl, .dl.tdl { grid-template-columns: 1fr 1fr; } }
 
     /* every device */
     .devices { margin-top: 30px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
@@ -742,6 +743,22 @@
     </div>
   </section>
 
+  <!-- ADD-ON: TORRENT -->
+  <section id="torrent">
+    <div class="wrap">
+      <h2>Add-on: Open Player Torrent</h2>
+      <p class="intro">A separate, optional app for downloading with magnet links or .torrent files. When a video finishes, tap <b>Play</b> and it opens in Open Player. Like Open Player, it has no ads and no tracking, and it stops sharing once a download is complete to save your data.</p>
+      <div class="dl tdl" id="tDl">
+        <a data-os="android" href="/download/torrent-android"><b>Android</b><span>APK, Android 7.0 or newer</span></a>
+        <a data-os="win" href="/download/torrent-windows"><b>Windows</b><span>Installer, 64-bit</span></a>
+        <a data-os="mac" href="/download/torrent-mac"><b>Mac</b><span>Apple silicon (M1 and newer)</span></a>
+        <a data-os="linux" href="/download/torrent-ubuntu"><b>Ubuntu and Debian</b><span>.deb package</span></a>
+        <a data-os="linux" href="/download/torrent-linux"><b>Linux</b><span>AppImage, any distro</span></a>
+      </div>
+      <p class="fine">On Android, finished files are saved in <b>Download › OpenPlayer Torrent</b>; on a computer, in your Downloads folder. Open Player itself doesn’t include a torrent downloader, so it stays small and simple. Only download files you have the right to share. Checksums are on the <a href="https://github.com/adhil-bit/open-palyer/releases/tag/torrent">add-on release page</a>.</p>
+    </div>
+  </section>
+
   <!-- HOW TO USE -->
   <section id="use">
     <div class="wrap">
@@ -944,7 +961,7 @@
       const ua = navigator.userAgent;
       const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
       const os = ios ? 'ios' : /Android/.test(ua) ? 'android' : /Windows/.test(ua) ? 'win' : /Mac OS X/.test(ua) ? 'mac' : /Linux|CrOS/.test(ua) ? 'linux' : '';
-      if (os) document.querySelectorAll(`#dlList [data-os="${os}"]`).forEach(a => a.classList.add('mine'));
+      if (os) document.querySelectorAll(`#dlList [data-os="${os}"], #tDl [data-os="${os}"]`).forEach(a => a.classList.add('mine'));
       const R = '/download/';
       const main = {
         win: [R + 'windows', 'pc', 'Download for Windows', 'Installer, 64-bit · plays every format'],
