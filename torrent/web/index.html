@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>Open Player Torrent</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="bar">
+    <img src="icon.svg" alt="" width="30" height="30">
+    <h1>Open Player Torrent</h1>
+  </header>
+
+  <form class="add" id="addForm" autocomplete="off">
+    <label class="sr" for="link">Magnet link or .torrent web address</label>
+    <input id="link" type="text" inputmode="url" placeholder="Paste a magnet link" spellcheck="false">
+    <button class="primary" type="submit">Add</button>
+    <button class="ghost" type="button" id="pickFile" title="Open a .torrent file">
+      <svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z M14 3v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      <span>.torrent file</span>
+    </button>
+    <input id="file" type="file" accept=".torrent,application/x-bittorrent" hidden>
+  </form>
+  <p class="msg" id="msg" role="status" aria-live="polite"></p>
+
+  <main id="list" aria-label="Downloads"></main>
+
+  <section class="empty" id="empty" hidden>
+    <img src="icon.svg" alt="" width="64" height="64">
+    <h2>No downloads yet</h2>
+    <p>Paste a magnet link above or open a .torrent file. Finished videos open in Open Player with one tap.</p>
+    <p class="where" id="where"></p>
+  </section>
+
+  <footer class="note">Only download files you have the right to share. Open Player Torrent has no ads and no tracking.</footer>
+
+  <dialog id="confirm">
+    <form method="dialog">
+      <h3>Remove this download?</h3>
+      <p id="confirmName"></p>
+      <label class="check"><input type="checkbox" id="alsoFiles"> Also delete the downloaded files</label>
+      <div class="row">
+        <button value="cancel" class="ghost">Cancel</button>
+        <button value="ok" class="danger">Remove</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

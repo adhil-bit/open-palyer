@@ -1,0 +1,168 @@
+name: Torrent add-on build & release
+
+# Builds Open Player Torrent (the optional torrent downloader) for Android, Windows, Mac and Linux
+# and publishes everything on the "torrent" release, with stable download links for the website.
+on:
+  push:
+    branches: [main]
+    paths: ["torrent/**", ".github/workflows/torrent.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: torrent-${{ github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  APP_VER: "1.0"
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Newest libtorrent4j
+        id: lt
+        run: |
+          get() { curl -fsSL "https://repo1.maven.org/maven2/org/libtorrent4j/$1/maven-metadata.xml" | grep -oP '<release>\K[^<]+'; }
+          A=$(get libtorrent4j); B=$(get libtorrent4j-android-arm64); C=$(get libtorrent4j-android-arm)
+          echo "libtorrent4j $A, android-arm64 $B, android-arm $C"
+          # The Java part and the native parts must be the same version.
+          V=$(printf '%s\n' "$A" "$B" "$C" | sort -V | head -1)
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+      - name: Signing key
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
+            echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/signing.jks"
+            echo "SIGNING_KEYSTORE=$RUNNER_TEMP/signing.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No signing key secret: using a test key."
+          fi
+      - name: Build the APK
+        working-directory: torrent/android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: ${{ env.APP_VER }}.${{ github.run_number }}
+          SIGNING_KEYSTORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease -Plt=${{ steps.lt.outputs.version }} --no-daemon --stacktrace
+      - name: Collect
+        run: |
+          mkdir -p out
+          cp torrent/android/app/build/outputs/apk/release/app-release.apk out/OpenPlayerTorrent.apk
+          rm -f "$RUNNER_TEMP/signing.jks"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs out/OpenPlayerTorrent.apk | head -3
+          unzip -l out/OpenPlayerTorrent.apk | grep -E '\.so$' || { echo "::error::No libtorrent native library in the APK"; exit 1; }
+          ls -la out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: torrent-android
+          path: out/*
+          if-no-files-found: error
+
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: torrent/desktop
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install
+        run: npm install --no-audit --no-fund
+      - name: Version
+        run: npm version "${APP_VER}.${{ github.run_number }}" --no-git-tag-version --allow-same-version
+      - name: Check the engine loads
+        run: node -e "import('webtorrent').then(m => { const c = new m.default(); console.log('WebTorrent OK'); c.destroy(); })"
+      - name: Build
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run dist
+      - name: Collect
+        run: |
+          mkdir -p out
+          find dist -maxdepth 1 -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.exe' -o -name '*.dmg' \) -exec cp {} out/ \;
+          ls -la out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: torrent-${{ matrix.os }}
+          path: torrent/desktop/out/*
+          if-no-files-found: error
+
+  release:
+    needs: [android, desktop]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          path: files
+          merge-multiple: true
+      - name: Checksums and notes
+        run: |
+          cd files
+          sha256sum * > SHA256SUMS-torrent.txt
+          {
+            echo "Open Player Torrent ${APP_VER}.${{ github.run_number }} (commit ${GITHUB_SHA::7})"
+            echo
+            echo "An optional add-on for Open Player: download with magnet links or .torrent files, then play finished videos in Open Player with one tap. No ads, no tracking."
+            echo
+            echo "| System | Download |"
+            echo "|---|---|"
+            echo "| Android 7.0+ | \`OpenPlayerTorrent.apk\` |"
+            echo "| Windows | \`OpenPlayerTorrent-win-x64.exe\` |"
+            echo "| Mac (Apple silicon) | \`OpenPlayerTorrent-mac-arm64.dmg\`: first launch, right-click the app → Open |"
+            echo "| Ubuntu / Debian | \`OpenPlayerTorrent-linux-amd64.deb\` |"
+            echo "| Other Linux | \`OpenPlayerTorrent-linux-x86_64.AppImage\` |"
+            echo
+            echo "Only download files you have the right to share."
+            echo
+            echo "SHA-256 checksums:"
+            echo '```'
+            cat SHA256SUMS-torrent.txt
+            echo '```'
+          } > ../notes.md
+      - name: Publish to the "torrent" release
+        id: publish
+        continue-on-error: true
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: torrent
+          name: Open Player Torrent (add-on)
+          body_path: notes.md
+          make_latest: false
+          files: files/*
+      - name: Publish again after a short wait
+        if: steps.publish.outcome == 'failure'
+        run: sleep 30
+      - name: Publish (second try)
+        if: steps.publish.outcome == 'failure'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: torrent
+          name: Open Player Torrent (add-on)
+          body_path: notes.md
+          make_latest: false
+          files: files/*

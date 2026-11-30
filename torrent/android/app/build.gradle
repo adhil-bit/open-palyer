@@ -1,0 +1,47 @@
+plugins { id 'com.android.application' }
+
+// libtorrent4j: the Java bindings of libtorrent (the engine used by qBittorrent and LibreTorrent).
+// CI passes the newest release with -Plt=<version>.
+def lt = findProperty('lt') ?: '2.1.0-35'
+
+android {
+    namespace 'io.github.adhilbit.opentorrent'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'io.github.adhilbit.opentorrent'
+        minSdk 24
+        targetSdk 36
+        versionCode Integer.parseInt(System.getenv('VERSION_CODE') ?: '1')
+        versionName System.getenv('VERSION_NAME') ?: '1.0.0'
+    }
+    // The shared download screen (../web) is the app's whole interface.
+    sourceSets { main { assets.srcDirs = ['../../web'] } }
+    // Native libraries stored compressed: a smaller download.
+    packagingOptions { jniLibs { useLegacyPackaging = true } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    signingConfigs {
+        release {
+            def ks = System.getenv('SIGNING_KEYSTORE')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('SIGNING_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('SIGNING_KEY_ALIAS')
+                keyPassword System.getenv('SIGNING_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv('SIGNING_KEYSTORE') ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    lint { abortOnError false; checkReleaseBuilds false }
+}
+
+dependencies {
+    implementation "org.libtorrent4j:libtorrent4j:$lt"
+    implementation "org.libtorrent4j:libtorrent4j-android-arm64:$lt"
+    implementation "org.libtorrent4j:libtorrent4j-android-arm:$lt"
+    implementation 'androidx.core:core:1.17.0'
+}
