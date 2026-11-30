@@ -1,18 +1,18 @@
 {
-  "version": "1.6.48",
-  "apk": "OpenPlayer-1.6.48.apk",
+  "version": "1.6.50",
+  "apk": "OpenPlayer-1.6.50.apk",
   "download": "/download/android",
-  "size": 11032645,
-  "sha256": "84228b5e6aed2cfae775b101d2172510927538a0e890c9cce03675d893cbb831",
+  "size": 11032813,
+  "sha256": "0530713ca230579b64056a65c0538cd062fd87be369de3e49884b302ced280c4",
   "certSha256": "57:DD:44:FB:86:09:96:FC:D2:84:A9:CD:41:D2:17:4E:4B:51:F7:DD:7E:58:98:B8:A9:48:E1:CF:77:C8:9C:0F",
-  "date": "2026-11-27T06:34:09Z",
+  "date": "2026-11-30T06:47:39Z",
   "virustotal": {
     "status": "skipped",
     "link": "",
     "flagged": null,
     "engines": null
   },
-  "attestation": "https://github.com/adhil-bit/open-palyer/attestations/72967048",
-  "release": "https://github.com/adhil-bit/open-palyer/releases/tag/v1.6.48",
-  "commit": "ecd4e459fedd5bcfda68618b5e7df5b330b8f0d6"
+  "attestation": "https://github.com/adhil-bit/open-palyer/attestations/73917047",
+  "release": "https://github.com/adhil-bit/open-palyer/releases/tag/v1.6.50",
+  "commit": "21e2e3c0b2c2576cd93de8f0a6ee93e227faff86"
 }
