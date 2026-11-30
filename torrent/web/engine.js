@@ -200,7 +200,7 @@
       // Play: stream into the page's player, even before the download finishes.
       async open(h, i) {
         const t = TOR.get(h); if (!t || !t.files.length) return fail('This download isn’t ready yet.');
-        if (i < 0) { let best = -1; t.files.forEach((f, k) => { if (MEDIA.test(f.name) && !(meta.get(h).fake || {})[k] && (best < 0 || f.length > t.files[best].length)) best = k; }); i = best; }
+        if (i == null || i < 0) { let best = -1; t.files.forEach((f, k) => { if (MEDIA.test(f.name) && !(meta.get(h).fake || {})[k] && (best < 0 || f.length > t.files[best].length)) best = k; }); i = best; }
         const f = t.files[i]; if (!f) return fail('There’s no video or music file in this download.');
         if (!f.streamURL) return fail('Streaming isn’t available in this browser. Wait for the download to finish, then save the file.');
         window.playInPage && window.playInPage(f.streamURL, f.name);
