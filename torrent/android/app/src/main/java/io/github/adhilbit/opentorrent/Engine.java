@@ -127,8 +127,29 @@ public final class Engine {
 
     private TorrentHandle handle(String hash) {
         try {
-            TorrentHandle th = s.find(new Sha1Hash(hash));
+            TorrentHandle th = s.find(sha1(hash));
             return th != null && th.isValid() ? th : null;
+        } catch (Throwable t) { return null; }
+    }
+
+    private static java.lang.reflect.Method parseHex;
+    /** The info hash as libtorrent's type (the factory method's name differs between versions). */
+    private static Sha1Hash sha1(String hex) throws Exception {
+        if (parseHex == null) {
+            try { parseHex = Sha1Hash.class.getMethod("parseHex", String.class); }
+            catch (NoSuchMethodException e) { parseHex = null; }
+        }
+        if (parseHex != null) return (Sha1Hash) parseHex.invoke(null, hex);
+        byte[] b = new byte[20];
+        for (int i = 0; i < 20; i++) b[i] = (byte) Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
+        return Sha1Hash.class.getConstructor(byte[].class).newInstance((Object) b);
+    }
+
+    /** The .torrent file contents of a download whose details came from a magnet link. */
+    private static byte[] torrentBytes(TorrentInfo ti) {
+        try {
+            Object entry = ti.getClass().getMethod("toEntry").invoke(ti);
+            return (byte[]) entry.getClass().getMethod("bencode").invoke(entry);
         } catch (Throwable t) { return null; }
     }
 
@@ -186,7 +207,8 @@ public final class Engine {
                 // Keep the file details so a magnet download doesn't need the network to restart.
                 File tf = new File(store, e.hash + ".torrent");
                 if (ti != null && !tf.exists()) {
-                    try (FileOutputStream os = new FileOutputStream(tf)) { os.write(ti.bencode()); } catch (Throwable ignored) { }
+                    byte[] raw = torrentBytes(ti);
+                    if (raw != null) try (FileOutputStream os = new FileOutputStream(tf)) { os.write(raw); } catch (Throwable ignored) { }
                 }
                 TorrentStatus.State state = st.state();
                 boolean finished = state == TorrentStatus.State.FINISHED || state == TorrentStatus.State.SEEDING;
