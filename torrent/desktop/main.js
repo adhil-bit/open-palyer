@@ -16,6 +16,9 @@ const TORRENTS = path.join(DATA, 'torrents');
 const MEDIA = /\.(mp4|m4v|mkv|webm|mov|avi|flv|ts|m2ts|mts|mpg|mpeg|vob|wmv|3gp|ogv|mp3|m4a|aac|flac|wav|ogg|opus|ac3|dts|wma)$/i;
 
 let client = null;        // WebTorrent, loaded on start (it's an ES module)
+// Our own hash → torrent map. (WebTorrent 2's client.get() returns a promise, so it can't be used
+// for quick checks, and a magnet's infoHash is only filled in a moment after adding.)
+const TOR = new Map();
 let win = null;
 const entries = new Map(); // hash → { hash, magnet, name, paused, done, error, files: [{name, path, length}] }
 const pending = [];        // links/files opened before the window was ready
@@ -132,13 +135,16 @@ function save() {
 /* ---------------- engine ---------------- */
 
 function start(e) {
-  if (!client || e.paused || e.done || client.get(e.hash)) return;
+  if (!client || e.paused || e.done || TOR.has(e.hash)) return;
   const tf = path.join(TORRENTS, e.hash + '.torrent');
   const id = fs.existsSync(tf) ? fs.readFileSync(tf) : e.magnet;
   e.error = null;
   try {
     const t = client.add(id, { path: SAVE });
-    t.on('error', err => { e.error = String(err && err.message || err); });
+    TOR.set(e.hash, t);
+    const forget = () => { if (TOR.get(e.hash) === t) TOR.delete(e.hash); };
+    t.on('close', forget);
+    t.on('error', err => { e.error = String(err && err.message || err); forget(); });
     t.on('metadata', () => {
       e.name = t.name || e.name;
       e.files = t.files.map(f => ({ name: f.name, path: f.path, length: f.length }));
@@ -188,7 +194,7 @@ function addTorrent(buf) {
 
 function list() {
   return [...entries.values()].map(e => {
-    const t = client && client.get(e.hash);
+    const t = TOR.get(e.hash);
     const base = { id: e.hash, name: e.name, error: e.error };
     const skip = e.skip || [], allow = e.allow || [];
     const files = (t && t.files && t.files.length ? t.files.map((f, i) => ({ i, name: f.name, path: f.path, size: f.length, progress: f.progress }))
@@ -218,7 +224,7 @@ function list() {
 }
 
 async function destroyTorrent(hash, destroyStore) {
-  const t = client && client.get(hash);
+  const t = TOR.get(hash);
   if (!t) return;
   await new Promise(res => { try { t.destroy({ destroyStore }, () => res()); } catch { res(); } });
 }
@@ -247,7 +253,7 @@ ipcMain.handle('t:remove', async (_e, id, files) => {
 });
 ipcMain.handle('t:open', async (_e, id, i) => {
   const e = entries.get(id); if (!e) return fail('This download isn’t ready yet.');
-  const t = client && client.get(id);
+  const t = TOR.get(id);
   const files = (t && t.files && t.files.length ? t.files.map(f => ({ name: f.name, path: f.path, length: f.length })) : e.files) || [];
   if (i < 0) {
     let best = -1;
@@ -264,14 +270,14 @@ ipcMain.handle('t:open', async (_e, id, i) => {
 ipcMain.handle('t:skip', (_e, id, idx) => {
   const e = entries.get(id); if (!e) return;
   e.skip = [...new Set([...(e.skip || []), ...idx])]; save();
-  const t = client && client.get(id); if (t && t.ready) applySkips(e, t);
+  const t = TOR.get(id); if (t && t.ready) applySkips(e, t);
 });
 ipcMain.handle('t:unskip', (_e, id, i) => {
   const e = entries.get(id); if (!e) return;
   e.skip = (e.skip || []).filter(k => k !== i); e.allow = [...new Set([...(e.allow || []), i])];
   if (e.done) e.done = false;
   save();
-  const t = client && client.get(id);
+  const t = TOR.get(id);
   if (t && t.ready) applySkips(e, t); else start(e);
 });
 ipcMain.handle('t:info', () => ({ where: SAVE, platform: process.platform, clamav: !!clam }));

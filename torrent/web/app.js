@@ -92,13 +92,15 @@
   // What the status line says for each state.
   function statusLine(t) {
     const pct = Math.floor((t.progress || 0) * 100) + '%';
+    const speeds = `<span class="sp" title="Download speed">↓ ${size(t.down || 0)}/s</span> <span class="sp" title="Upload speed">↑ ${size(t.up || 0)}/s</span>`;
+    const peers = `${t.peers || 0} ${t.peers === 1 ? 'peer' : 'peers'}`;
     switch (t.state) {
-      case 'meta': return `<span class="state">Finding the file details…</span> ${t.peers ? `· ${t.peers} peers` : ''}`;
+      case 'meta': return `<span class="state">Finding the file details…</span> · ${peers}<br>${speeds}`;
       case 'checking': return `<span class="state">Checking files ${pct}</span>`;
       case 'paused': return `<span class="state paused">Paused</span> · ${pct} · ${size(t.size * (t.progress || 0))} of ${size(t.size)}`;
       case 'done': case 'seeding': return `<span class="state done">Downloaded</span> · ${size(t.size)}`;
       case 'error': return `<span class="state err">${esc(t.error || 'Something went wrong')}</span>`;
-      default: return `<span class="state">${pct}</span> · ${size(t.down)}/s · ${t.peers || 0} peers · ${size(t.size * (t.progress || 0))} of ${size(t.size)}${t.eta ? ' · ' + time(t.eta) : ''}`;
+      default: return `<span class="state">${pct}</span> · ${size(t.size * (t.progress || 0))} of ${size(t.size)} · ${peers}${t.eta ? ' · ' + time(t.eta) : ''}<br>${speeds}`;
     }
   }
 

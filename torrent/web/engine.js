@@ -65,6 +65,7 @@
     const WSS = ['wss://tracker.webtorrent.dev', 'wss://tracker.openwebtorrent.com', 'wss://tracker.btorrent.xyz', 'wss://tracker.files.fm:7073/announce'];
     const meta = new Map();   // hash → { magnet, name, paused, skip:[], allow:[], added, fake:{} }
     let client = null, ready = null, loadError = '';
+    const TOR = new Map();   // hash → torrent (client.get() is async in WebTorrent 2)
 
     const store = () => { try { localStorage.setItem(KEY, JSON.stringify([...meta].map(([h, m]) => ({ h, m: m.magnet, n: m.name, p: m.paused, s: m.skip, a: m.allow })))); } catch { } };
     const ok = () => ({ ok: true }), fail = error => ({ ok: false, error });
@@ -107,8 +108,10 @@
     }
 
     function start(h, id) {
-      if (client.get(h)) return;
+      if (TOR.has(h)) return;
       const t = client.add(id, { announce: WSS });
+      TOR.set(h, t);
+      t.on('close', () => { if (TOR.get(h) === t) TOR.delete(h); });
       t.on('ready', () => { const m = meta.get(h); if (m) { m.name = t.name; store(); } applySkips(h, t); });
       t.on('error', e => { const m = meta.get(h); if (m) m.error = String(e && e.message || e); });
     }
@@ -133,7 +136,7 @@
         await boot();
         if (loadError && !client) throw new Error(loadError);
         return [...meta].map(([h, m]) => {
-          const t = client.get(h);
+          const t = TOR.get(h);
           const files = t && t.files && t.files.length ? t.files.map((f, i) => {
             const o = { i, name: f.name, size: f.length, progress: m.skip.includes(i) ? 0 : f.progress, video: MEDIA.test(f.name) };
             if (m.skip.includes(i)) o.skipped = true;
@@ -151,7 +154,7 @@
           if (!t.ready) {
             const waited = (Date.now() - m.added) / 1000;
             if (waited > 45 && !t.numPeers) return { ...base, state: 'error', error: 'No one is sharing this torrent with browsers yet (still trying). Most torrents only work in the Android or computer app.' };
-            return { ...base, state: 'meta', peers: t.numPeers };
+            return { ...base, state: 'meta', peers: t.numPeers, down: t.downloadSpeed, up: t.uploadSpeed };
           }
           return { ...base, state: 'downloading', down: t.downloadSpeed, up: t.uploadSpeed, peers: t.numPeers,
             eta: t.downloadSpeed ? (size - size * prog) / t.downloadSpeed : 0 };
@@ -178,6 +181,8 @@
             const done = hh => {
               if (meta.has(hh)) { res(fail('That download is already in the list.')); return; }
               meta.set(hh, { magnet: 'magnet:?xt=urn:btih:' + hh, name: t.name || '', paused: false, skip: [], allow: [], added: Date.now(), fake: {} });
+              TOR.set(hh, t);
+              t.on('close', () => { if (TOR.get(hh) === t) TOR.delete(hh); });
               store();
               t.on('ready', () => { const m = meta.get(hh); if (m) { m.name = t.name; store(); } applySkips(hh, t); });
               res(ok());
@@ -187,14 +192,14 @@
           } catch { res(fail('That file isn’t a valid .torrent file.')); }
         });
       },
-      async pause(h) { const m = meta.get(h); if (!m) return; m.paused = true; store(); const t = client && client.get(h); if (t) t.destroy({ destroyStore: false }); },
+      async pause(h) { const m = meta.get(h); if (!m) return; m.paused = true; store(); const t = TOR.get(h); if (t) t.destroy({ destroyStore: false }); },
       async resume(h) { const m = meta.get(h); if (!m) return; m.paused = false; m.added = Date.now(); store(); start(h, m.magnet); },
-      async remove(h) { meta.delete(h); store(); const t = client && client.get(h); if (t) t.destroy({ destroyStore: true }); },
-      async skip(h, idx) { const m = meta.get(h); if (!m) return; m.skip = [...new Set([...m.skip, ...idx])]; store(); const t = client && client.get(h); if (t && t.ready) applySkips(h, t); },
-      async unskip(h, i) { const m = meta.get(h); if (!m) return; m.skip = m.skip.filter(k => k !== i); m.allow = [...new Set([...m.allow, i])]; store(); const t = client && client.get(h); if (t && t.ready) applySkips(h, t); },
+      async remove(h) { meta.delete(h); store(); const t = TOR.get(h); if (t) t.destroy({ destroyStore: true }); },
+      async skip(h, idx) { const m = meta.get(h); if (!m) return; m.skip = [...new Set([...m.skip, ...idx])]; store(); const t = TOR.get(h); if (t && t.ready) applySkips(h, t); },
+      async unskip(h, i) { const m = meta.get(h); if (!m) return; m.skip = m.skip.filter(k => k !== i); m.allow = [...new Set([...m.allow, i])]; store(); const t = TOR.get(h); if (t && t.ready) applySkips(h, t); },
       // Play: stream into the page's player, even before the download finishes.
       async open(h, i) {
-        const t = client && client.get(h); if (!t || !t.files.length) return fail('This download isn’t ready yet.');
+        const t = TOR.get(h); if (!t || !t.files.length) return fail('This download isn’t ready yet.');
         if (i < 0) { let best = -1; t.files.forEach((f, k) => { if (MEDIA.test(f.name) && !(meta.get(h).fake || {})[k] && (best < 0 || f.length > t.files[best].length)) best = k; }); i = best; }
         const f = t.files[i]; if (!f) return fail('There’s no video or music file in this download.');
         if (!f.streamURL) return fail('Streaming isn’t available in this browser. Wait for the download to finish, then save the file.');
@@ -203,7 +208,7 @@
       },
       // Save a finished file to the device.
       async save(h, i) {
-        const t = client && client.get(h); if (!t) return fail('This download isn’t ready yet.');
+        const t = TOR.get(h); if (!t) return fail('This download isn’t ready yet.');
         const list = i == null || i < 0 ? t.files.filter((f, k) => !meta.get(h).skip.includes(k)) : [t.files[i]];
         for (const f of list) {
           const blob = await f.blob();
