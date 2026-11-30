@@ -43,11 +43,20 @@ main { padding: 6px 12px 0; display: grid; gap: 10px; }
 .acts .play { background: var(--accent); border-color: var(--accent); color: #fff; }
 .acts .rm { margin-left: auto; color: #ff8a9b; }
 .acts svg { width: 18px; height: 18px; }
-.files { margin-top: 10px; display: grid; gap: 4px; }
-.files button { text-align: left; background: none; padding: 6px 4px; border-radius: 8px; display: flex; gap: 10px; align-items: center; color: var(--text); font-size: 14px; }
-.files button:hover { background: var(--surface-2); }
-.files span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.files small { color: var(--muted); }
+.files { margin-top: 10px; display: grid; gap: 2px; }
+.frow { display: flex; align-items: center; gap: 8px; border-radius: 8px; }
+.frow:hover { background: var(--surface-2); }
+.frow button { flex: 1; min-width: 0; text-align: left; background: none; padding: 6px 4px; display: flex; gap: 10px; align-items: center; color: var(--text); font-size: 14px; }
+.frow button:disabled { cursor: default; color: var(--muted); }
+.frow button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.frow small { color: var(--muted); padding-right: 6px; white-space: nowrap; }
+.frow.bad svg { color: var(--warn); }
+.link { color: var(--accent); cursor: pointer; text-decoration: underline; }
+.safe { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; font-size: 13.5px; color: var(--muted); }
+.safe svg { width: 18px; height: 18px; margin-top: 1px; }
+.safe.ok { color: var(--good); }
+.safe.bad { color: #ffb4a8; }
+.safe.bad svg { color: var(--warn); }
 
 .empty { text-align: center; padding: 56px 24px; color: var(--muted); }
 .empty img { border-radius: 16px; opacity: .9; }
@@ -63,3 +72,13 @@ dialog p { color: var(--muted); margin: 0 0 14px; word-break: break-word; }
 .check { display: flex; gap: 10px; align-items: center; }
 .check input { width: 18px; height: 18px; accent-color: var(--accent); }
 dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+
+.webnote { margin: 10px 16px 0; padding: 12px 14px; border-radius: 12px; background: #2a2412; border: 1px solid #574817; color: #f3e3b0; font-size: 13.5px; }
+.webnote p { margin: 4px 0 0; }
+.webnote a { color: #ffd36b; }
+.safe code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+dialog.player { width: min(96vw, 1000px); padding: 0; background: #000; border: 0; }
+dialog.player .ph { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; background: var(--surface); }
+dialog.player .ph span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+dialog.player .ph button { padding: 6px 12px; }
+dialog.player video { display: block; width: 100%; max-height: 80vh; background: #000; }

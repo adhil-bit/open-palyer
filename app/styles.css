@@ -599,3 +599,6 @@ body.selecting #fab { display: none; }
 .ptr.ready { color: var(--accent); }
 .ptr.spin svg { animation: ptrspin .8s linear infinite; }
 @keyframes ptrspin { to { transform: rotate(360deg); } }
+
+.torrent-link { margin-top: 18px; font-size: 14px; color: var(--muted); }
+.torrent-link a { color: var(--accent); }

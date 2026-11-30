@@ -24,6 +24,11 @@
     <input id="file" type="file" accept=".torrent,application/x-bittorrent" hidden>
   </form>
   <p class="msg" id="msg" role="status" aria-live="polite"></p>
+  <aside class="webnote" id="webNote" hidden>
+    <b>Downloading in your browser</b>
+    <p>Browsers can only connect to people sharing through web-compatible apps, so many torrents won’t start here. Keep this tab open while downloading. For any torrent, use the app:
+      <a href="/download/torrent-android">Android</a> · <a href="/download/torrent-windows">Windows</a> · <a href="/download/torrent-mac">Mac</a> · <a href="/download/torrent-ubuntu">Ubuntu</a></p>
+  </aside>
 
   <main id="list" aria-label="Downloads"></main>
 
@@ -35,6 +40,11 @@
   </section>
 
   <footer class="note">Only download files you have the right to share. Open Player Torrent has no ads and no tracking.</footer>
+
+  <dialog id="player" class="player">
+    <form method="dialog" class="ph"><span id="pvName"></span><button class="ghost" aria-label="Close">Close</button></form>
+    <video id="pv" controls playsinline></video>
+  </dialog>
 
   <dialog id="confirm">
     <form method="dialog">

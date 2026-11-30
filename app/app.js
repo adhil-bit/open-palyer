@@ -17,6 +17,8 @@ const SUB_EXT = /\.(srt|vtt)$/i;
 /* Running inside the Android app? (Capacitor) */
 const Cap = window.Capacitor;
 const NATIVE = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
+// The browser torrent page only makes sense in the web version.
+document.addEventListener('DOMContentLoaded', () => { const t = document.getElementById('torrentLink'); if (t && (NATIVE || window.OPDesktop)) t.hidden = true; });
 const ML = NATIVE ? (Cap.registerPlugin ? Cap.registerPlugin('MediaLibrary') : Cap.Plugins?.MediaLibrary) : null;
 const DESK = window.OPDesktop || null;   // desktop app (Electron) with its own FFmpeg
 const NP = NATIVE && Cap.registerPlugin ? Cap.registerPlugin('NativePlayer') : null;   // all-formats engine

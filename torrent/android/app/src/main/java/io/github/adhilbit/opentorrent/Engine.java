@@ -16,6 +16,7 @@ import androidx.core.content.FileProvider;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.libtorrent4j.FileStorage;
+import org.libtorrent4j.Priority;
 import org.libtorrent4j.SessionHandle;
 import org.libtorrent4j.SessionManager;
 import org.libtorrent4j.Sha1Hash;
@@ -54,13 +55,15 @@ public final class Engine {
 
     private static final class Entry {
         String hash, magnet, name = "";
-        boolean paused, done, scanned;
+        boolean paused, done, scanned, applied;
         String error;
+        final java.util.Set<Integer> skip = new java.util.TreeSet<>(), allow = new java.util.TreeSet<>();
     }
 
     private final Context ctx;
     private final SessionManager s = new SessionManager();
     private final Map<String, Entry> entries = new LinkedHashMap<>();
+    private final Map<String, String> fakeCache = new java.util.HashMap<>();   // "hash:index" → reason ("" = real)
     private final File saveDir, store;
     private final SharedPreferences prefs;
 
@@ -171,6 +174,29 @@ public final class Engine {
         TorrentService.kick(ctx);
     }
 
+    /** Don't download these files (the screen asks this for programs hidden in video downloads). */
+    synchronized void skip(String id, String json) {
+        Entry e = entries.get(id); if (e == null) return;
+        try { JSONArray a = new JSONArray(json); for (int k = 0; k < a.length(); k++) e.skip.add(a.getInt(k)); } catch (Throwable ignored) { }
+        e.applied = false; save();
+    }
+
+    /** "Download anyway". */
+    synchronized void unskip(String id, int i) {
+        Entry e = entries.get(id); if (e == null) return;
+        e.skip.remove(i); e.allow.add(i);
+        if (e.done) { e.done = false; e.paused = false; TorrentHandle th = handle(id); if (th != null) { th.setFlags(TorrentFlags.AUTO_MANAGED); th.resume(); } }
+        e.applied = false; save();
+        TorrentService.kick(ctx);
+    }
+
+    private void applySkips(Entry e, TorrentHandle th, TorrentInfo ti) {
+        if (e.applied || ti == null) return;
+        int n = ti.files().numFiles();
+        for (int i = 0; i < n; i++) th.filePriority(i, e.skip.contains(i) ? Priority.IGNORE : Priority.DEFAULT);
+        e.applied = true;
+    }
+
     synchronized void remove(String id, boolean deleteFiles) {
         Entry e = entries.remove(id); if (e == null) return;
         TorrentHandle th = handle(id);
@@ -210,6 +236,7 @@ public final class Engine {
                     byte[] raw = torrentBytes(ti);
                     if (raw != null) try (FileOutputStream os = new FileOutputStream(tf)) { os.write(raw); } catch (Throwable ignored) { }
                 }
+                applySkips(e, th, ti);
                 TorrentStatus.State state = st.state();
                 boolean finished = state == TorrentStatus.State.FINISHED || state == TorrentStatus.State.SEEDING;
                 if (finished && !e.done) { e.done = true; save(); finished(e, th, ti); }
@@ -227,7 +254,7 @@ public final class Engine {
                     .put("down", e.done || e.paused ? 0 : rate).put("up", st.uploadPayloadRate())
                     .put("peers", st.numPeers()).put("size", total)
                     .put("eta", rate > 0 ? (total - have) / rate : 0);
-                o.put("files", files(th, ti));
+                o.put("files", files(e, th, ti));
             } catch (Throwable t) {
                 try { o.put("name", e.name).put("state", "error").put("error", String.valueOf(t.getMessage())).put("files", new JSONArray()); } catch (Throwable ignored) { }
             }
@@ -236,7 +263,7 @@ public final class Engine {
         return out;
     }
 
-    private JSONArray files(TorrentHandle th, TorrentInfo ti) throws Exception {
+    private JSONArray files(Entry e, TorrentHandle th, TorrentInfo ti) throws Exception {
         JSONArray a = new JSONArray();
         if (ti == null) return a;
         FileStorage fs = ti.files();
@@ -245,7 +272,15 @@ public final class Engine {
             long size = fs.fileSize(i);
             String name = fs.fileName(i);
             double p = size == 0 ? 1 : prog != null && i < prog.length ? (double) prog[i] / size : 0;
-            a.put(new JSONObject().put("i", i).put("name", name).put("size", size).put("progress", p).put("video", isMedia(name)));
+            JSONObject f = new JSONObject().put("i", i).put("name", name).put("size", size).put("progress", p).put("video", isMedia(name));
+            if (e.skip.contains(i)) f.put("skipped", true);
+            if (e.allow.contains(i)) f.put("allowed", true);
+            if (p >= 1 && isMedia(name)) {
+                String key = e.hash + ":" + i, why = fakeCache.get(key);
+                if (why == null) { why = Safety.notMedia(new File(th.savePath(), fs.filePath(i)), name); fakeCache.put(key, why); }
+                if (!why.isEmpty()) f.put("fake", why);
+            }
+            a.put(f);
         }
         return a;
     }
@@ -287,7 +322,12 @@ public final class Engine {
         FileStorage fs = ti.files();
         if (index < 0) {   // "Play": the biggest video or music file
             long best = -1;
-            for (int i = 0; i < fs.numFiles(); i++) if (isMedia(fs.fileName(i)) && fs.fileSize(i) > best) { best = fs.fileSize(i); index = i; }
+            for (int i = 0; i < fs.numFiles(); i++) {
+                if (!isMedia(fs.fileName(i)) || fs.fileSize(i) <= best) continue;
+                String why = fakeCache.get(id + ":" + i);
+                if (why != null && !why.isEmpty()) continue;
+                best = fs.fileSize(i); index = i;
+            }
             if (index < 0) return fail("There’s no video or music file in this download.");
         }
         File f = new File(th.savePath(), fs.filePath(index));
@@ -324,7 +364,8 @@ public final class Engine {
         for (Entry e : entries.values()) {
             try {
                 a.put(new JSONObject().put("hash", e.hash).put("magnet", e.magnet == null ? "" : e.magnet)
-                    .put("name", e.name).put("paused", e.paused).put("done", e.done));
+                    .put("name", e.name).put("paused", e.paused).put("done", e.done)
+                    .put("skip", new JSONArray(e.skip)).put("allow", new JSONArray(e.allow)));
             } catch (Throwable ignored) { }
         }
         prefs.edit().putString("list", a.toString()).apply();
@@ -342,6 +383,9 @@ public final class Engine {
                 e.name = o.optString("name", "");
                 e.paused = o.optBoolean("paused");
                 e.done = o.optBoolean("done");
+                JSONArray sk = o.optJSONArray("skip"), al = o.optJSONArray("allow");
+                if (sk != null) for (int k = 0; k < sk.length(); k++) e.skip.add(sk.getInt(k));
+                if (al != null) for (int k = 0; k < al.length(); k++) e.allow.add(al.getInt(k));
                 entries.put(e.hash, e);
                 start(e);
             }

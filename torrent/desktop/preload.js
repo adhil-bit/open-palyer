@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('TDesktop', {
   pause: id => call('pause', id),
   resume: id => call('resume', id),
   remove: (id, files) => call('remove', id, !!files),
+  skip: (id, idx) => call('skip', id, idx),
+  unskip: (id, i) => call('unskip', id, i),
   open: (id, i) => call('open', id, i == null ? -1 : i),
   info: () => call('info'),
 });

@@ -130,6 +130,8 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void pause(String id) { engine.pause(id); }
         @JavascriptInterface public void resume(String id) { engine.resume(id); }
         @JavascriptInterface public void remove(String id, boolean files) { engine.remove(id, files); }
+        @JavascriptInterface public void skip(String id, String json) { engine.skip(id, json); }
+        @JavascriptInterface public void unskip(String id, int i) { engine.unskip(id, i); }
         @JavascriptInterface public String open(String id, int i) { return engine.open(id, i).toString(); }
         @JavascriptInterface public String info() {
             try { return new JSONObject().put("where", engine.where()).put("platform", "android").toString(); } catch (Throwable t) { return "{}"; }
