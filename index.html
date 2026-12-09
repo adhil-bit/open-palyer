@@ -101,11 +101,13 @@
     @media (max-width: 520px) { .adcount { font-size: 11.5px; padding: 5px 9px; top: -14px; } .adcount .blk { display: none; } .adpop { transform: scale(.8); transform-origin: top left; } }
     /* numbers + format strip */
     .stats { padding: 26px 0 8px; }
-    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-    .stats-grid div { background: var(--raised); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+    /* four per row; the live numbers (downloads, visits) share a second row */
+    .stats-grid { display: flex; flex-wrap: wrap; gap: 14px; }
+    .stats-grid div { flex: 1 1 230px; background: var(--raised); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
     .stats-grid b { display: block; font: 800 38px/1 var(--display); color: var(--sub); }
     .stats-grid span { display: block; margin-top: 6px; color: var(--soft); font-size: 14.5px; }
-    @media (max-width: 760px) { .stats-grid { grid-template-columns: 1fr 1fr; } }
+    .stats .live-note { margin-top: 10px; color: var(--soft); font-size: 13px; }
+    @media (max-width: 760px) { .stats-grid div { flex-basis: 140px; } }
     .marquee { margin-top: 22px; overflow: hidden; border-block: 1px solid var(--line); padding: 12px 0; -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
     .mq-track { display: flex; gap: 12px; width: max-content; }
     .mq-track span { white-space: nowrap; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); font-weight: 700; font-size: 14px; color: var(--soft); }
@@ -539,7 +541,10 @@
       <div><b data-count="0">0</b><span>trackers</span></div>
       <div><b data-count="20" data-plus>20+</b><span>video &amp; audio formats</span></div>
       <div><b data-count="5">5</b><span>platforms: Android, Windows, Mac, Ubuntu, web</span></div>
+      <div data-live="downloads" hidden><b>–</b><span>app downloads so far</span></div>
+      <div data-live="visits" hidden><b>–</b><span>visits to this website</span></div>
     </div>
+    <p class="wrap live-note" id="liveNote" hidden>Visits are one anonymous number: no cookies, nothing about you is stored. Downloads are GitHub’s count.</p>
     <div class="marquee" aria-hidden="true"><div class="mq-track">
       <span>MKV</span><span>MP4</span><span>HEVC · x265</span><span>AV1</span><span>WebM</span><span>AVI</span><span>MOV</span><span>Dolby AC3</span><span>E-AC3</span><span>DTS</span><span>TrueHD</span><span>FLAC</span><span>MP3</span><span>Opus</span><span>SRT</span><span>ASS / SSA</span><span>PGS subtitles</span><span>4K HDR</span>
     </div></div>
@@ -957,6 +962,23 @@
         $('verifiedText').textContent = `Version ${r.version}, virus-scanned by ${vt.engines} engines, signature published`;
         $('verifiedLine').hidden = false;
       }
+    })();
+    // Live numbers in the stats strip (api/stats.js): app downloads from GitHub, and site visits,
+    // counted once per browser session as one anonymous number.
+    (async () => {
+      let first = true;
+      try { first = !sessionStorage.getItem('op-visit'); sessionStorage.setItem('op-visit', '1'); } catch {}
+      let s;
+      try { const res = await fetch('/api/stats', { method: first ? 'POST' : 'GET' }); if (!res.ok) return; s = await res.json(); } catch { return; }
+      const show = (k, n) => {
+        const el = document.querySelector(`[data-live="${k}"]`);
+        if (!el || !n) return false;
+        el.querySelector('b').textContent = n.toLocaleString('en');
+        el.hidden = false;
+        return true;
+      };
+      show('downloads', s.downloads && s.downloads.total);
+      if (show('visits', s.visits)) document.getElementById('liveNote').hidden = false;
     })();
     // Highlight the download for this computer, and make the big button download for this system.
     (() => {
