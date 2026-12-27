@@ -84,3 +84,8 @@ dialog.player .ph button { padding: 6px 12px; }
 dialog.player video { display: block; width: 100%; max-height: 80vh; background: #000; }
 
 .sp { display: inline-block; margin-top: 3px; margin-right: 14px; color: var(--text); font-weight: 600; }
+
+.crash { margin: 10px 16px 0; padding: 12px 14px; border-radius: 12px; background: #2a1518; border: 1px solid #5b2430; color: #ffd4da; font-size: 13.5px; }
+.crash p { margin: 4px 0 10px; color: #f2b8c1; }
+.crash .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.crash .ghost { padding: 7px 12px; font-size: 13.5px; text-decoration: none; color: var(--text); }

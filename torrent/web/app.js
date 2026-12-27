@@ -203,6 +203,17 @@
   window.onAdded = (ok, text) => { say(text || (ok ? 'Added.' : 'Could not add it.'), !ok); refresh(); };
   window.addEventListener('op-added', e => window.onAdded(e.detail.ok, e.detail.text));   // computer app
 
+  // Crash details saved by the Android app last time it closed unexpectedly.
+  if (engine.lastCrash) engine.lastCrash().then(text => {
+    if (!text) return;
+    $('crash').hidden = false;
+    $('crashCopy').onclick = async () => {
+      try { engine.copy ? await engine.copy(text) : await navigator.clipboard.writeText(text); say('Crash details copied.'); } catch { say('Couldn’t copy.', true); }
+    };
+    $('crashReport').href = 'https://github.com/adhil-bit/open-palyer/issues/new?title=' + encodeURIComponent('Torrent app crash') + '&body=' + encodeURIComponent('What were you doing when it closed?\n\n\n```\n' + text.slice(0, 6000) + '\n```');
+    $('crashHide').onclick = () => { $('crash').hidden = true; };
+  });
+
   engine.info().then(i => {
     INFO = i || {};
     if (INFO.where) $('where').textContent = WEB() ? 'In the browser, files stay in this tab until you save them.' : 'Finished files are saved in ' + INFO.where + '.';

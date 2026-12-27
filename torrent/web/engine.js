@@ -19,6 +19,8 @@
       unskip: async (id, i) => N.unskip(id, i),
       open: async (id, i) => parse(N.open(id, i == null ? -1 : i)) || { ok: false },
       info: async () => parse(N.info()) || {},
+      lastCrash: async () => (N.lastCrash ? N.lastCrash() : ''),
+      copy: async text => N.copy(text),
     };
     return;
   }

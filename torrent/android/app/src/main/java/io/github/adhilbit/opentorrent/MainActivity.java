@@ -31,6 +31,7 @@ public class MainActivity extends Activity {
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        CrashLog.install(this);
         engine = Engine.get(this);
         web = new WebView(this);
         web.setBackgroundColor(0xFF0F1115);
@@ -41,6 +42,15 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "TNative");
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView v, String url) { insets(); }
+            // Web links (like "Report on GitHub") open in the browser, not inside the app.
+            @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) {
+                Uri u = r.getUrl();
+                if ("http".equals(u.getScheme()) || "https".equals(u.getScheme())) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Throwable ignored) { }
+                    return true;
+                }
+                return false;
+            }
         });
         web.setWebChromeClient(new WebChromeClient() {
             // The "Open a .torrent file" button
@@ -58,7 +68,6 @@ public class MainActivity extends Activity {
         web.loadUrl("file:///android_asset/index.html");
         askPermissions();
         handle(getIntent());
-        if (Build.VERSION.SDK_INT >= 33) TorrentService.kick(this);
     }
 
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); handle(i); }
@@ -130,6 +139,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void pause(String id) { engine.pause(id); }
         @JavascriptInterface public void resume(String id) { engine.resume(id); }
         @JavascriptInterface public void remove(String id, boolean files) { engine.remove(id, files); }
+        @JavascriptInterface public void copy(String text) {
+            android.content.ClipboardManager cm = getSystemService(android.content.ClipboardManager.class);
+            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Crash details", text));
+        }
+        @JavascriptInterface public String lastCrash() { return CrashLog.take(MainActivity.this); }
         @JavascriptInterface public void skip(String id, String json) { engine.skip(id, json); }
         @JavascriptInterface public void unskip(String id, int i) { engine.unskip(id, i); }
         @JavascriptInterface public String open(String id, int i) { return engine.open(id, i).toString(); }

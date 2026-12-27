@@ -55,7 +55,7 @@ public final class Engine {
 
     private static final class Entry {
         String hash, magnet, name = "";
-        boolean paused, done, scanned, applied;
+        boolean paused, done, scanned, applied, held;
         String error;
         final java.util.Set<Integer> skip = new java.util.TreeSet<>(), allow = new java.util.TreeSet<>();
     }
@@ -167,7 +167,7 @@ public final class Engine {
 
     synchronized void resume(String id) {
         Entry e = entries.get(id); if (e == null) return;
-        e.paused = false; save();
+        e.paused = false; e.held = false; save();
         TorrentHandle th = handle(id);
         if (th != null) { th.setFlags(TorrentFlags.AUTO_MANAGED); th.resume(); }
         else start(e);
@@ -185,7 +185,7 @@ public final class Engine {
     synchronized void unskip(String id, int i) {
         Entry e = entries.get(id); if (e == null) return;
         e.skip.remove(i); e.allow.add(i);
-        if (e.done) { e.done = false; e.paused = false; TorrentHandle th = handle(id); if (th != null) { th.setFlags(TorrentFlags.AUTO_MANAGED); th.resume(); } }
+        if (e.done) { e.done = false; e.paused = false; e.held = false; TorrentHandle th = handle(id); if (th != null) { th.setFlags(TorrentFlags.AUTO_MANAGED); th.resume(); } }
         e.applied = false; save();
         TorrentService.kick(ctx);
     }
@@ -225,7 +225,7 @@ public final class Engine {
                     out.put(o);
                     continue;
                 }
-                if (e.paused || e.done) { th.unsetFlags(TorrentFlags.AUTO_MANAGED); th.pause(); }
+                if ((e.paused || e.done) && !e.held) { th.unsetFlags(TorrentFlags.AUTO_MANAGED); th.pause(); e.held = true; }
                 TorrentStatus st = th.status();
                 TorrentInfo ti = th.torrentFile();
                 String name = st.name();
@@ -283,6 +283,12 @@ public final class Engine {
             a.put(f);
         }
         return a;
+    }
+
+    /** Is anything downloading (not paused, not finished)? */
+    synchronized boolean hasActive() {
+        for (Entry e : entries.values()) if (!e.done && !e.paused) return true;
+        return false;
     }
 
     /** Counts for the notification: [active downloads, average percent]. */

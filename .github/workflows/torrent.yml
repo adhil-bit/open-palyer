@@ -75,6 +75,43 @@ jobs:
           path: out/*
           if-no-files-found: error
 
+  # Opens the app on an Android emulator a few times, adds a download and goes to the home screen,
+  # then fails if Android reports a crash. (Doesn't block the release.)
+  android-smoke:
+    needs: android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: torrent-android
+          path: apk
+      - name: Previous APK, to compare
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release download torrent -R "$GITHUB_REPOSITORY" -p OpenPlayerTorrent.apk -O old.apk || true
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Run on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: |
+            if [ -f old.apk ]; then bash torrent/android/smoke.sh old.apk > old-result.txt 2>&1; echo "previous APK exit code $?"; tail -60 old-result.txt; adb uninstall io.github.adhilbit.opentorrent; fi
+            bash torrent/android/smoke.sh apk/OpenPlayerTorrent.apk
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: smoke-logcat
+          path: logcat.txt
+          if-no-files-found: ignore
+
   desktop:
     strategy:
       fail-fast: false
