@@ -280,6 +280,14 @@ public final class Engine {
             }
             out.put(o);
         }
+        int n = 0; double sum = 0;
+        for (int k = 0; k < out.length(); k++) {
+            JSONObject o = out.optJSONObject(k);
+            String st = o == null ? "" : o.optString("state");
+            if (st.equals("downloading") || st.equals("meta") || st.equals("checking")) { n++; sum += o.optDouble("progress", 0); }
+        }
+        lastCounts = new int[]{n, n == 0 ? 100 : (int) (sum * 100 / n)};
+        lastList = System.currentTimeMillis();
         return out;
     }
 
@@ -305,23 +313,20 @@ public final class Engine {
         return a;
     }
 
-    /** Is anything downloading (not paused, not finished)? */
-    synchronized boolean hasActive() {
-        for (Entry e : entries.values()) if (!e.done && !e.paused) return true;
-        return false;
-    }
+    // Kept up to date in save(), so the main thread can ask without waiting for the engine lock
+    // (which a busy download can hold for seconds).
+    private volatile boolean active;
+    private volatile long lastList;
+    private volatile int[] lastCounts = {0, 100};
 
-    /** Counts for the notification: [active downloads, average percent]. */
-    synchronized int[] activity() {
-        int n = 0; double sum = 0;
-        for (Entry e : entries.values()) {
-            if (e.done || e.paused) continue;
-            n++;
-            TorrentHandle th = handle(e.hash);
-            if (th != null) try { sum += th.status().progress(); } catch (Throwable ignored) { }
-        }
-        list();   // keeps states up to date while the screen is closed
-        return new int[]{n, n == 0 ? 100 : (int) (sum * 100 / n)};
+    /** Is anything downloading (not paused, not finished)? Never blocks. */
+    boolean hasActive() { return active; }
+
+    /** Counts for the notification: [active downloads, average percent]. While the screen is open it
+     *  refreshes the list every second anyway, so the service reuses that instead of a second pass. */
+    int[] activity() {
+        if (System.currentTimeMillis() - lastList > 3000) list();
+        return lastCounts;
     }
 
     /* ---------- finished downloads ---------- */
@@ -386,6 +391,9 @@ public final class Engine {
     /* ---------- saving the list ---------- */
 
     private void save() {
+        boolean any = false;
+        for (Entry x : entries.values()) if (!x.done && !x.paused) { any = true; break; }
+        active = any;
         JSONArray a = new JSONArray();
         for (Entry e : entries.values()) {
             try {
@@ -416,6 +424,7 @@ public final class Engine {
                 start(e);
             }
         } catch (Throwable ignored) { }
+        for (Entry x : entries.values()) if (!x.done && !x.paused) { active = true; break; }
     }
 
     /* ---------- helpers ---------- */

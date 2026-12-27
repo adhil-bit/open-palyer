@@ -79,9 +79,17 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() { super.onResume(); TorrentService.kick(this); }
 
-    /** Magnet links and .torrent files opened from other apps. */
+    private final java.util.concurrent.ExecutorService bg = java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    /** Magnet links and .torrent files opened from other apps. The engine can be busy for a few
+     *  seconds while writing, so this never runs on the main thread. */
     private void handle(Intent i) {
         if (i == null) return;
+        setIntent(new Intent(this, MainActivity.class));
+        bg.execute(() -> handleNow(i));
+    }
+
+    private void handleNow(Intent i) {
         JSONObject r = null;
         try {
             if (Intent.ACTION_SEND.equals(i.getAction())) {
@@ -94,10 +102,9 @@ public class MainActivity extends Activity {
             }
         } catch (Throwable t) { r = Engine.fail("Couldn’t open that: " + t.getMessage()); }
         if (r == null) return;
-        setIntent(new Intent(this, MainActivity.class));
         final boolean ok = r.optBoolean("ok");
         final String text = ok ? "Added. It starts as soon as peers are found." : r.optString("error");
-        web.postDelayed(() -> web.evaluateJavascript("window.onAdded && onAdded(" + ok + "," + JSONObject.quote(text) + ")", null), 600);
+        runOnUiThread(() -> { if (web != null) web.postDelayed(() -> { if (web != null) web.evaluateJavascript("window.onAdded && onAdded(" + ok + "," + JSONObject.quote(text) + ")", null); }, 600); });
     }
 
     private byte[] read(Uri u) throws Exception {
