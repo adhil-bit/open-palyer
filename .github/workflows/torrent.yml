@@ -144,6 +144,24 @@ jobs:
           path: torrent/desktop/out/*
           if-no-files-found: error
 
+  # Publishes the Android APK as soon as it has passed the emulator test, without waiting for
+  # the computer builds (GitHub's Mac machines can be queued for a long time).
+  release-android:
+    needs: [android, android-smoke]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: torrent-android
+          path: files
+      - run: cd files && sha256sum OpenPlayerTorrent.apk > SHA256SUMS-torrent-android.txt && cat SHA256SUMS-torrent-android.txt
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: torrent
+          name: Open Player Torrent (add-on)
+          make_latest: false
+          files: files/*
+
   release:
     needs: [android, desktop]
     runs-on: ubuntu-latest
