@@ -40,12 +40,57 @@ final class CrashLog {
     /** The saved crash details (and forgets them), or "" if the app didn't crash. */
     static String take(Context c) {
         File f = new File(c.getFilesDir(), "last-crash.txt");
-        if (!f.exists()) return "";
+        if (!f.exists()) return exitInfo(c);
         try {
             byte[] b = java.nio.file.Files.readAllBytes(f.toPath());
             return new String(b, StandardCharsets.UTF_8);
         } catch (Throwable t) { return ""; }
         finally { f.delete(); }
+    }
+
+    /**
+     * Crashes the handler above can't see (in the download engine's native code, or the app being
+     * stopped as not responding): Android keeps a record of why the app last closed (Android 11+).
+     */
+    private static String exitInfo(Context c) {
+        if (Build.VERSION.SDK_INT < 30) return "";
+        try {
+            android.content.SharedPreferences p = c.getSharedPreferences("crash", Context.MODE_PRIVATE);
+            long seen = p.getLong("seen", 0);
+            android.app.ActivityManager am = c.getSystemService(android.app.ActivityManager.class);
+            java.util.List<android.app.ApplicationExitInfo> list = am.getHistoricalProcessExitReasons(c.getPackageName(), 0, 5);
+            String out = "";
+            long newest = seen;
+            for (android.app.ApplicationExitInfo x : list) {
+                if (x.getTimestamp() <= seen) continue;
+                newest = Math.max(newest, x.getTimestamp());
+                int r = x.getReason();
+                if (r != android.app.ApplicationExitInfo.REASON_CRASH && r != android.app.ApplicationExitInfo.REASON_CRASH_NATIVE
+                    && r != android.app.ApplicationExitInfo.REASON_ANR) continue;
+                if (!out.isEmpty()) continue;   // report the newest one
+                String why = r == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE ? "native crash (download engine)"
+                    : r == android.app.ApplicationExitInfo.REASON_ANR ? "not responding" : r == android.app.ApplicationExitInfo.REASON_LOW_MEMORY ? "low memory" : "crash";
+                StringBuilder sb = new StringBuilder();
+                sb.append("Open Player Torrent ").append(version(c)).append(" on Android ").append(Build.VERSION.RELEASE)
+                  .append(" (API ").append(Build.VERSION.SDK_INT).append("), ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
+                sb.append("Closed: ").append(why).append(", ").append(new java.util.Date(x.getTimestamp())).append('\n');
+                sb.append("Process: ").append(x.getProcessName()).append(", importance ").append(x.getImportance()).append(", status ").append(x.getStatus()).append('\n');
+                if (x.getDescription() != null) sb.append("Description: ").append(x.getDescription()).append('\n');
+                sb.append("Disk I/O: ").append(Engine.diskIo).append('\n');
+                if (r != android.app.ApplicationExitInfo.REASON_LOW_MEMORY) {
+                    try (java.io.InputStream in = x.getTraceInputStream()) {
+                        if (in != null) {
+                            byte[] buf = new byte[9000]; int n = 0, k;
+                            while (n < buf.length && (k = in.read(buf, n, buf.length - n)) > 0) n += k;
+                            sb.append(new String(buf, 0, n, StandardCharsets.UTF_8));
+                        }
+                    } catch (Throwable ignored) { }
+                }
+                out = sb.toString();
+            }
+            p.edit().putLong("seen", newest).apply();
+            return out;
+        } catch (Throwable t) { return ""; }
     }
 
     private static String version(Context c) {

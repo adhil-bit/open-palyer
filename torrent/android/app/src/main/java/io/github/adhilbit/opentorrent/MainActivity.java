@@ -42,6 +42,11 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "TNative");
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView v, String url) { insets(); }
+            // If Android stops the screen's renderer (low memory), rebuild the screen instead of crashing.
+            @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+                if (v == web) { web = null; ((android.view.ViewGroup) v.getParent()).removeView(v); v.destroy(); recreate(); }
+                return true;
+            }
             // Web links (like "Report on GitHub") open in the browser, not inside the app.
             @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) {
                 Uri u = r.getUrl();
@@ -148,7 +153,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void unskip(String id, int i) { engine.unskip(id, i); }
         @JavascriptInterface public String open(String id, int i) { return engine.open(id, i).toString(); }
         @JavascriptInterface public String info() {
-            try { return new JSONObject().put("where", engine.where()).put("platform", "android").toString(); } catch (Throwable t) { return "{}"; }
+            try { return new JSONObject().put("where", engine.where()).put("platform", "android").put("diskIo", Engine.diskIo).toString(); } catch (Throwable t) { return "{}"; }
         }
     }
 }

@@ -73,9 +73,29 @@ public final class Engine {
         store = new File(ctx.getFilesDir(), "torrents");
         store.mkdirs();
         prefs = ctx.getSharedPreferences("downloads", Context.MODE_PRIVATE);
-        s.start();
+        startSession();
+        android.util.Log.i("OpenTorrent", "disk I/O: " + diskIo);
         load();
     }
+
+    /**
+     * Starts libtorrent with plain file reads/writes ("posix" disk I/O) instead of its default
+     * memory-mapped files. Memory-mapped files on Android's shared storage (the Download folder)
+     * can crash the app while downloading; LibreTorrent makes the same choice.
+     * Done by name so it also builds against libtorrent4j versions without these methods.
+     */
+    private void startSession() {
+        try {
+            Class<?> pc = Class.forName("org.libtorrent4j.SessionParams");
+            Object params = pc.getConstructor().newInstance();
+            pc.getMethod("setPosixDiskIO").invoke(params);
+            SessionManager.class.getMethod("start", pc).invoke(s, params);
+            diskIo = "posix";
+            return;
+        } catch (Throwable t) { diskIo = "default (" + t.getClass().getSimpleName() + ")"; }
+        s.start();
+    }
+    static String diskIo = "?";
 
     String where() { return "Download › OpenPlayer Torrent"; }
 
