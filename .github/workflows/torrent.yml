@@ -169,6 +169,7 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           path: files
+          pattern: torrent-*
           merge-multiple: true
       - name: Checksums and notes
         run: |
